@@ -1,0 +1,354 @@
+"""Cửa sổ trong suốt của một bé: đi lại, kéo thả, rơi, bong bóng thoại, menu."""
+from __future__ import annotations
+
+import math
+import random
+import time
+
+from PyQt6.QtCore import QPoint, QPointF, QRectF, Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import QColor, QCursor, QFont, QGuiApplication, QPainter
+from PyQt6.QtWidgets import QApplication, QInputDialog, QLineEdit, QMenu, QWidget
+
+from . import brain
+from .art import Look
+from .store import Pet
+
+WIDTH, HEIGHT, FOOT = 260, 290, 284
+EDGE = 70
+LABELS = {"food": "No bụng", "joy": "Vui vẻ", "energy": "Tỉnh táo"}
+BUTTONS = {"feed": "Cho ăn", "pat": "Vuốt ve", "play": "Chơi cùng", "sleep": "Ru ngủ"}
+AWAY_SECONDS = 300
+
+
+class PetWindow(QWidget):
+    emitted = pyqtSignal(str, str)
+    quit_asked = pyqtSignal()
+
+    def __init__(self, pet: Pet):
+        super().__init__(
+            None,
+            Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.WindowStaysOnTopHint
+            | Qt.WindowType.Tool
+            | Qt.WindowType.NoDropShadowWindowHint,
+        )
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        self.setWindowTitle(pet.name)
+        self.setFixedSize(WIDTH, HEIGHT)
+        self.pet = pet
+        self.look = Look(pet.look_path, pet.config["height"])
+        self.mode = "idle"
+        self.until = 0.0
+        self.direction = random.choice((-1, 1))
+        self.fall_speed = 0.0
+        self.move_name, self.move_start = "", 0.0
+        self.bubble, self.bubble_until = "", 0.0
+        self.particles: list[dict] = []
+        self.drawn_size = brain.size(pet)
+        self.press_at: QPoint | None = None
+        self.dragged = False
+        self.slept_because_away = False
+        self.last = time.monotonic()
+
+        area = QGuiApplication.primaryScreen().availableGeometry()
+        spot = pet.state["x"] if pet.state["x"] is not None else random.uniform(0.15, 0.85)
+        self.x_pos = area.left() + spot * area.width()
+        self.y_pos = float(area.bottom() + 1)
+        self._place()
+
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self._frame)
+        if pet.state["visible"]:
+            self.set_visible(True)
+
+    # Vị trí -----------------------------------------------------------------
+
+    def _area(self):
+        """Vùng dùng được của màn hình mà bé đang đứng."""
+        point = QPoint(round(self.x_pos), round(self.y_pos) - 20)
+        screen = QGuiApplication.screenAt(point) or QGuiApplication.primaryScreen()
+        return screen.availableGeometry()
+
+    def _place(self) -> None:
+        self.move(round(self.x_pos - WIDTH / 2), round(self.y_pos - HEIGHT))
+
+    def _remember_spot(self) -> None:
+        area = QGuiApplication.primaryScreen().availableGeometry()
+        self.pet.state["x"] = round(min(1.0, max(0.0, (self.x_pos - area.left()) / area.width())), 4)
+
+    # Hành động --------------------------------------------------------------
+
+    def set_visible(self, visible: bool) -> None:
+        self.pet.state["visible"] = visible
+        self.setVisible(visible)
+        if visible:
+            self.last = time.monotonic()
+            self.timer.start(33)
+        else:
+            self.timer.stop()
+
+    def do(self, action: str) -> None:
+        word = ""
+        if action == "feed" and self.pet.config.get("eats_words"):
+            word, accepted = QInputDialog.getText(
+                None, self.pet.name, "Cho bé ăn chữ gì? (để trống thì bé tự chọn)",
+                QLineEdit.EchoMode.Normal, "", Qt.WindowType.WindowStaysOnTopHint,
+            )
+            if not accepted:
+                return
+        self.slept_because_away = False
+        self.show_reaction(brain.act(self.pet, action, word))
+        self.save()
+
+    def show_reaction(self, reaction: brain.Reaction) -> None:
+        if reaction.say:
+            self.say(reaction.say)
+        if reaction.move:
+            self.move_name, self.move_start = reaction.move, time.monotonic()
+        self._spawn(reaction.fx)
+        if self.mode == "walk":
+            self.mode = "idle"
+        self.until = time.monotonic() + 3
+        if reaction.emit:
+            self.emitted.emit(self.pet.id, reaction.emit)
+
+    def say(self, text: str) -> None:
+        self.bubble = text
+        self.bubble_until = time.monotonic() + 2.5 + len(text) * 0.05
+
+    def save(self) -> None:
+        self._remember_spot()
+        self.pet.save()
+
+    def reload(self) -> None:
+        """Nạp lại data sau khi sửa file. Lỗi thì ném ra, bé giữ nguyên data cũ."""
+        old = self.pet.config
+        self.pet.reload_config()
+        try:
+            self.look = Look(self.pet.look_path, self.pet.config["height"])
+        except Exception:
+            self.pet.config = old
+            raise
+        self.pet.sync()
+
+    def user_away(self, away: bool) -> None:
+        if away and not self.pet.state["sleeping"]:
+            self.pet.state["sleeping"] = self.slept_because_away = True
+        elif not away and self.slept_because_away:
+            self.pet.state["sleeping"] = self.slept_because_away = False
+            self.say("A, về rồi!")
+
+    # Chuyển động ------------------------------------------------------------
+
+    def _frame(self) -> None:
+        now = time.monotonic()
+        passed, self.last = now - self.last, now
+        step = min(passed, 0.1)
+        if brain.tick(self.pet, passed):
+            self.slept_because_away = False
+            self.say("Ngủ đã quá!")
+        self.drawn_size += (brain.size(self.pet) - self.drawn_size) * min(1, step * 5)
+        area = self._area()
+        floor = area.bottom() + 1
+
+        if self.mode == "drag":
+            pass
+        elif self.y_pos < floor - 0.5:
+            self.mode = "fall"
+            self.fall_speed += 2200 * step
+            self.y_pos = min(floor, self.y_pos + self.fall_speed * step)
+            if self.y_pos >= floor:
+                self.mode, self.until = "idle", now + 1.5
+                self.move_name, self.move_start = "squash", now
+                self.fall_speed = 0.0
+        else:
+            self.y_pos = float(floor)
+            self._wander(now, step, area)
+        if self.mode != "drag":
+            self.x_pos = min(area.right() - EDGE, max(area.left() + EDGE, self.x_pos))
+            self._place()
+
+        ambient = self.pet.config.get("ambient")
+        if ambient and random.random() < step * ambient.get("per_second", 1):
+            self._spawn(ambient)
+        if self.pet.state["sleeping"] and random.random() < step * 0.5:
+            self._spawn({"text": "z", "color": "#FFFFFF"})
+        self.particles = [p for p in self.particles if now - p["born"] < p["life"]]
+
+        calm = self.mode == "idle" and not self.move_name and not self.particles
+        self.timer.setInterval(66 if calm else 33)
+        self.update()
+
+    def _wander(self, now: float, step: float, area) -> None:
+        if self.pet.state["sleeping"]:
+            self.mode = "idle"
+            return
+        if self.mode == "walk":
+            self.x_pos += self.direction * self.pet.config.get("walk_speed", 30) * step
+            if self.x_pos <= area.left() + EDGE:
+                self.direction = 1
+            elif self.x_pos >= area.right() - EDGE:
+                self.direction = -1
+        if now < self.until:
+            return
+        if self.mode == "idle" and random.random() < 0.6:
+            self.mode, self.until = "walk", now + random.uniform(3, 9)
+            self.direction = random.choice((-1, 1))
+        else:
+            self.mode, self.until = "idle", now + random.uniform(4, 12)
+            if random.random() < 0.15:
+                self.say(brain.murmur(self.pet))
+
+    def _spawn(self, fx: dict) -> None:
+        for _ in range(int(fx.get("count", 1)) if fx else 0):
+            self.particles.append({
+                "born": time.monotonic(), "life": random.uniform(1.3, 2.0),
+                "x": random.uniform(-22, 22), "drift": random.uniform(-14, 14),
+                "text": fx.get("text", ""), "color": fx.get("color", "#FFFFFF"),
+                "r": random.uniform(4, 9),
+            })
+
+    # Vẽ ---------------------------------------------------------------------
+
+    def _pose(self, now: float) -> tuple[float, float, float, float]:
+        """(nhấc lên, xoay, co ngang, co dọc)"""
+        breath = math.sin(now * (1.3 if self.pet.state["sleeping"] else 2.1)) * 0.015
+        lift, turn, sx, sy = 0.0, 0.0, 1 + breath, 1 - breath
+        if self.mode == "walk":
+            lift = abs(math.sin(now * 7)) * 5
+            turn = math.sin(now * 7) * 3
+        elif self.mode == "drag":
+            turn = math.sin(now * 9) * 6
+            sy += 0.05
+        t = (now - self.move_start) / 0.6
+        if self.move_name and t >= 1:
+            self.move_name = ""
+        elif self.move_name == "hop":
+            lift += math.sin(t * math.pi) * 30
+        elif self.move_name == "wiggle":
+            turn += math.sin(t * math.pi * 4) * 7 * (1 - t)
+        elif self.move_name == "squash":
+            press = math.sin(t * math.pi * 3) * 0.16 * (1 - t)
+            sx, sy = sx + press, sy - press
+        return lift, turn, sx, sy
+
+    def paintEvent(self, _event) -> None:
+        now = time.monotonic()
+        painter = QPainter(self)
+        painter.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
+        lift, turn, sx, sy = self._pose(now)
+        painter.save()
+        painter.translate(WIDTH / 2, FOOT - lift)
+        painter.rotate(turn)
+        painter.scale(sx * self.drawn_size * self.direction, sy * self.drawn_size)
+        image = self.look.pixmap(self.pet.state["sleeping"], brain.tint(self.pet), self.devicePixelRatioF())
+        target = QRectF(-self.look.width / 2, -self.look.height, self.look.width, self.look.height)
+        painter.drawPixmap(target, image, QRectF(image.rect()))
+        painter.restore()
+        top = FOOT - lift - self.look.height * self.drawn_size
+        self._paint_particles(painter, now, top)
+        if self.bubble and now < self.bubble_until:
+            self._paint_bubble(painter, top)
+
+    def _paint_particles(self, painter: QPainter, now: float, top: float) -> None:
+        font = QFont(self.font())
+        font.setPixelSize(17)
+        font.setBold(True)
+        painter.setFont(font)
+        for p in self.particles:
+            age = (now - p["born"]) / p["life"]
+            fade = max(0.0, min(1.0, 4 * age, 2 * (1 - age)))
+            x = WIDTH / 2 + p["x"] + p["drift"] * age
+            y = top + 4 - 26 * age
+            color = QColor(p["color"])
+            if p["text"]:
+                box = QRectF(x - 80, y - 14, 160, 28)
+                painter.setPen(QColor(38, 33, 92, round(190 * fade)))
+                painter.drawText(box.translated(1, 1), Qt.AlignmentFlag.AlignCenter, p["text"])
+                color.setAlphaF(fade)
+                painter.setPen(color)
+                painter.drawText(box, Qt.AlignmentFlag.AlignCenter, p["text"])
+            else:
+                color.setAlphaF(fade * 0.55)
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(color)
+                painter.drawEllipse(QPointF(x, y), p["r"], p["r"])
+
+    def _paint_bubble(self, painter: QPainter, top: float) -> None:
+        font = QFont(self.font())
+        font.setPixelSize(14)
+        painter.setFont(font)
+        flags = Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap
+        painter.setPen(QColor("#26215C"))  # Không có pen thì Qt đo chữ ra rỗng.
+        text = painter.boundingRect(QRectF(0, 0, 196, 120), flags, self.bubble)
+        w, h = text.width() + 24, text.height() + 16
+        # Gần mép màn hình thì đẩy bong bóng vào trong cho khỏi bị cắt.
+        area = self._area()
+        x = min(max(WIDTH / 2 - w / 2, area.left() + 4 - self.x()), area.right() - 4 - self.x() - w)
+        x = min(max(x, 1), WIDTH - w - 1)
+        box = QRectF(x, max(1, top - h - 30), w, h)
+        painter.setPen(QColor("#AFA9EC"))
+        painter.setBrush(QColor("#FFFFFF"))
+        painter.drawRoundedRect(box, 10, 10)
+        painter.setPen(QColor("#26215C"))
+        painter.drawText(box, flags, self.bubble)
+
+    # Chuột ------------------------------------------------------------------
+
+    def mousePressEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.press_at = event.globalPosition().toPoint()
+            self.grab_offset = QPointF(self.x_pos, self.y_pos) - event.globalPosition()
+            self.dragged = False
+
+    def mouseMoveEvent(self, event) -> None:
+        if self.press_at is None:
+            return
+        far = (event.globalPosition().toPoint() - self.press_at).manhattanLength()
+        if not self.dragged and far < QApplication.startDragDistance():
+            return
+        self.dragged, self.mode = True, "drag"
+        spot = event.globalPosition() + self.grab_offset
+        self.x_pos, self.y_pos = spot.x(), spot.y()
+        self._place()
+
+    def mouseReleaseEvent(self, event) -> None:
+        if event.button() != Qt.MouseButton.LeftButton or self.press_at is None:
+            return
+        self.press_at = None
+        if self.dragged:
+            self.mode, self.fall_speed = "idle", 0.0
+            self.y_pos = min(self.y_pos, float(self._area().bottom() + 1))
+            self.save()
+        else:
+            self.do("pat")
+
+    def closeEvent(self, event) -> None:
+        # Alt+F4 chỉ ẩn bé; muốn hiện lại thì vào khay hệ thống.
+        if event.spontaneous():
+            event.ignore()
+            self.set_visible(False)
+            self.save()
+
+    def contextMenuEvent(self, _event) -> None:
+        self.build_menu().exec(QCursor.pos())
+
+    def build_menu(self) -> QMenu:
+        menu = QMenu(self)
+        menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        menu.addSection(self.pet.name)
+        for action, label in BUTTONS.items():
+            menu.addAction(label, lambda a=action: self.do(a))
+        menu.addSeparator()
+        for stat, label in LABELS.items():
+            menu.addAction(f"{label}: {round(self.pet.stats[stat])}/100").setEnabled(False)
+        for key, label in (("words", "Chữ đã ăn"), ("treasures", "Kho báu")):
+            if self.pet.state[key]:
+                shelf = menu.addMenu(f"{label}: {len(self.pet.state[key])}")
+                for item in self.pet.state[key][-15:]:
+                    shelf.addAction(item).setEnabled(False)
+        menu.addSeparator()
+        menu.addAction("Ẩn bé", lambda: (self.set_visible(False), self.save()))
+        menu.addAction("Thoát", self.quit_asked.emit)
+        return menu
