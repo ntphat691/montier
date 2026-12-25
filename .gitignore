@@ -7,6 +7,14 @@ pets/*/state.json
 pets/*/state.json.tmp
 pets/*/state.broken.json
 
+# Cài đặt riêng của từng máy
+settings.json
+settings.json.tmp
+
+# Kết quả đóng gói
+build/
+dist/
+
 .venv/
 __pycache__/
 .pytest_cache/

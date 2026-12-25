@@ -7,24 +7,26 @@ import time
 
 from PyQt6.QtCore import QPoint, QPointF, QRectF, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QCursor, QFont, QGuiApplication, QPainter
-from PyQt6.QtWidgets import QApplication, QInputDialog, QLineEdit, QMenu, QWidget
+from PyQt6.QtWidgets import QApplication, QInputDialog, QMenu, QWidget
 
 from . import brain
 from .art import Look
-from .store import Pet
+from .i18n import t
+from .store import ACTIONS, MIN_SCALE, STATS, Pet, clamp_scale
 
-WIDTH, HEIGHT, FOOT = 260, 290, 284
-EDGE = 70
-LABELS = {"food": "No bụng", "joy": "Vui vẻ", "energy": "Tỉnh táo"}
-BUTTONS = {"feed": "Cho ăn", "pat": "Vuốt ve", "play": "Chơi cùng", "sleep": "Ru ngủ"}
+MIN_WIDTH = 260  # Đủ chỗ cho bong bóng thoại.
+HEADROOM = 130   # Chỗ phía trên đầu bé cho bong bóng và hiệu ứng.
+FOOT_GAP = 6
+MAX_FACTOR = 4.0
 AWAY_SECONDS = 300
 
 
 class PetWindow(QWidget):
     emitted = pyqtSignal(str, str)
+    settings_asked = pyqtSignal(str)
     quit_asked = pyqtSignal()
 
-    def __init__(self, pet: Pet):
+    def __init__(self, pet: Pet, world_scale: float = 1.0):
         super().__init__(
             None,
             Qt.WindowType.FramelessWindowHint
@@ -35,8 +37,8 @@ class PetWindow(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setWindowTitle(pet.name)
-        self.setFixedSize(WIDTH, HEIGHT)
         self.pet = pet
+        self.world_scale = world_scale
         self.look = Look(pet.look_path, pet.config["height"])
         self.mode = "idle"
         self.until = 0.0
@@ -45,7 +47,6 @@ class PetWindow(QWidget):
         self.move_name, self.move_start = "", 0.0
         self.bubble, self.bubble_until = "", 0.0
         self.particles: list[dict] = []
-        self.drawn_size = brain.size(pet)
         self.press_at: QPoint | None = None
         self.dragged = False
         self.slept_because_away = False
@@ -55,7 +56,8 @@ class PetWindow(QWidget):
         spot = pet.state["x"] if pet.state["x"] is not None else random.uniform(0.15, 0.85)
         self.x_pos = area.left() + spot * area.width()
         self.y_pos = float(area.bottom() + 1)
-        self._place()
+        self.factor = 0.0
+        self._fit()
 
         self.timer = QTimer(self)
         self.timer.timeout.connect(self._frame)
@@ -71,7 +73,50 @@ class PetWindow(QWidget):
         return screen.availableGeometry()
 
     def _place(self) -> None:
-        self.move(round(self.x_pos - WIDTH / 2), round(self.y_pos - HEIGHT))
+        self.move(round(self.x_pos - self.box_w / 2), round(self.y_pos - self.box_h))
+
+    def _wanted_factor(self) -> float:
+        """Cỡ chung nhân cỡ riêng, không nhỏ tới mức không bấm trúng."""
+        return min(MAX_FACTOR, max(MIN_SCALE, self.world_scale * self.pet.state["scale"]))
+
+    def _fit(self) -> None:
+        """Chỉnh cửa sổ vừa với kích thước hiện tại của bé, chân bé đứng yên."""
+        factor = self._wanted_factor()
+        rule = self.pet.config.get("size_by", {})
+        biggest = factor * max(1.0, rule.get("from", 1), rule.get("to", 1))
+        # Dư 20% cho lúc bé lắc lư, nhún nhảy.
+        self.box_w = max(MIN_WIDTH, math.ceil(self.look.width * biggest * 1.2 + 40))
+        self.box_h = math.ceil(self.look.height * biggest * 1.1 + HEADROOM)
+        self.foot = self.box_h - FOOT_GAP
+        if factor != self.factor:
+            self.factor = factor
+            self.drawn_size = brain.size(self.pet) * factor
+            self.look.forget()
+        self.setFixedSize(self.box_w, self.box_h)
+        self._place()
+        self.update()
+
+    def set_scale(self, scale: float) -> None:
+        self.pet.state["scale"] = clamp_scale(scale)
+        self._fit()
+
+    def set_world_scale(self, scale: float) -> None:
+        self.world_scale = scale
+        self._fit()
+
+    def call_to(self, x: float, screen) -> None:
+        """Gọi bé về màn hình này; bé hiện ra và rơi từ trên xuống."""
+        area = screen.availableGeometry()
+        self.x_pos = min(area.right() - 40.0, max(area.left() + 40.0, float(x)))
+        self.y_pos = area.top() + area.height() * 0.45
+        self.mode, self.fall_speed = "idle", 0.0
+        self._place()
+        self.set_visible(True)
+        self.raise_()
+
+    def _edge(self) -> float:
+        """Khoảng cách tối thiểu từ tâm bé tới mép màn hình."""
+        return self.look.width * self.drawn_size / 2 + 6
 
     def _remember_spot(self) -> None:
         area = QGuiApplication.primaryScreen().availableGeometry()
@@ -88,15 +133,17 @@ class PetWindow(QWidget):
         else:
             self.timer.stop()
 
-    def do(self, action: str) -> None:
+    def do(self, action: str, ask: bool = True) -> None:
         word = ""
-        if action == "feed" and self.pet.config.get("eats_words"):
-            word, accepted = QInputDialog.getText(
-                None, self.pet.name, "Cho bé ăn chữ gì? (để trống thì bé tự chọn)",
-                QLineEdit.EchoMode.Normal, "", Qt.WindowType.WindowStaysOnTopHint,
-            )
-            if not accepted:
+        if ask and action == "feed" and self.pet.config.get("eats_words"):
+            dialog = QInputDialog(None, Qt.WindowType.WindowStaysOnTopHint)
+            dialog.setWindowTitle(self.pet.name)
+            dialog.setLabelText(t("ask.word"))
+            dialog.setOkButtonText(t("button.ok"))
+            dialog.setCancelButtonText(t("button.cancel"))
+            if not dialog.exec():
                 return
+            word = dialog.textValue()
         self.slept_because_away = False
         self.show_reaction(brain.act(self.pet, action, word))
         self.save()
@@ -120,24 +167,34 @@ class PetWindow(QWidget):
     def save(self) -> None:
         self._remember_spot()
         self.pet.save()
+        if self._wanted_factor() != self.factor:
+            self._fit()  # state.json vừa được sửa từ ngoài.
 
     def reload(self) -> None:
         """Nạp lại data sau khi sửa file. Lỗi thì ném ra, bé giữ nguyên data cũ."""
-        old = self.pet.config
+        old = self.pet.base, self.pet._translations
         self.pet.reload_config()
         try:
             self.look = Look(self.pet.look_path, self.pet.config["height"])
         except Exception:
-            self.pet.config = old
+            self.pet.base, self.pet._translations = old
+            self.pet.apply_language()
             raise
         self.pet.sync()
+        self.setWindowTitle(self.pet.name)
+        self._fit()
+
+    def apply_language(self) -> None:
+        self.pet.apply_language()
+        self.setWindowTitle(self.pet.name)
+        self.bubble = ""
 
     def user_away(self, away: bool) -> None:
         if away and not self.pet.state["sleeping"]:
             self.pet.state["sleeping"] = self.slept_because_away = True
         elif not away and self.slept_because_away:
             self.pet.state["sleeping"] = self.slept_because_away = False
-            self.say("A, về rồi!")
+            self.say(t("say.back"))
 
     # Chuyển động ------------------------------------------------------------
 
@@ -147,8 +204,8 @@ class PetWindow(QWidget):
         step = min(passed, 0.1)
         if brain.tick(self.pet, passed):
             self.slept_because_away = False
-            self.say("Ngủ đã quá!")
-        self.drawn_size += (brain.size(self.pet) - self.drawn_size) * min(1, step * 5)
+            self.say(t("say.rested"))
+        self.drawn_size += (brain.size(self.pet) * self.factor - self.drawn_size) * min(1, step * 5)
         area = self._area()
         floor = area.bottom() + 1
 
@@ -166,7 +223,8 @@ class PetWindow(QWidget):
             self.y_pos = float(floor)
             self._wander(now, step, area)
         if self.mode != "drag":
-            self.x_pos = min(area.right() - EDGE, max(area.left() + EDGE, self.x_pos))
+            edge = self._edge()
+            self.x_pos = min(area.right() - edge, max(area.left() + edge, self.x_pos))
             self._place()
 
         ambient = self.pet.config.get("ambient")
@@ -186,9 +244,9 @@ class PetWindow(QWidget):
             return
         if self.mode == "walk":
             self.x_pos += self.direction * self.pet.config.get("walk_speed", 30) * step
-            if self.x_pos <= area.left() + EDGE:
+            if self.x_pos <= area.left() + self._edge():
                 self.direction = 1
-            elif self.x_pos >= area.right() - EDGE:
+            elif self.x_pos >= area.right() - self._edge():
                 self.direction = -1
         if now < self.until:
             return
@@ -239,14 +297,14 @@ class PetWindow(QWidget):
         painter.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
         lift, turn, sx, sy = self._pose(now)
         painter.save()
-        painter.translate(WIDTH / 2, FOOT - lift)
+        painter.translate(self.box_w / 2, self.foot - lift)
         painter.rotate(turn)
         painter.scale(sx * self.drawn_size * self.direction, sy * self.drawn_size)
-        image = self.look.pixmap(self.pet.state["sleeping"], brain.tint(self.pet), self.devicePixelRatioF())
+        image = self.look.pixmap(self.pet.state["sleeping"], brain.tint(self.pet), self.devicePixelRatioF() * self.factor)
         target = QRectF(-self.look.width / 2, -self.look.height, self.look.width, self.look.height)
         painter.drawPixmap(target, image, QRectF(image.rect()))
         painter.restore()
-        top = FOOT - lift - self.look.height * self.drawn_size
+        top = self.foot - lift - self.look.height * self.drawn_size
         self._paint_particles(painter, now, top)
         if self.bubble and now < self.bubble_until:
             self._paint_bubble(painter, top)
@@ -259,7 +317,7 @@ class PetWindow(QWidget):
         for p in self.particles:
             age = (now - p["born"]) / p["life"]
             fade = max(0.0, min(1.0, 4 * age, 2 * (1 - age)))
-            x = WIDTH / 2 + p["x"] + p["drift"] * age
+            x = self.box_w / 2 + p["x"] + p["drift"] * age
             y = top + 4 - 26 * age
             color = QColor(p["color"])
             if p["text"]:
@@ -285,14 +343,14 @@ class PetWindow(QWidget):
         w, h = text.width() + 24, text.height() + 16
         # Gần mép màn hình thì đẩy bong bóng vào trong cho khỏi bị cắt.
         area = self._area()
-        x = min(max(WIDTH / 2 - w / 2, area.left() + 4 - self.x()), area.right() - 4 - self.x() - w)
-        x = min(max(x, 1), WIDTH - w - 1)
+        x = min(max(self.box_w / 2 - w / 2, area.left() + 4 - self.x()), area.right() - 4 - self.x() - w)
+        x = min(max(x, 1), self.box_w - w - 1)
         box = QRectF(x, max(1, top - h - 30), w, h)
         painter.setPen(QColor("#AFA9EC"))
         painter.setBrush(QColor("#FFFFFF"))
         painter.drawRoundedRect(box, 10, 10)
         painter.setPen(QColor("#26215C"))
-        painter.drawText(box, flags, self.bubble)
+        painter.drawText(box.adjusted(11, 7, -11, -7), flags, self.bubble)
 
     # Chuột ------------------------------------------------------------------
 
@@ -338,17 +396,19 @@ class PetWindow(QWidget):
         menu = QMenu(self)
         menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         menu.addSection(self.pet.name)
-        for action, label in BUTTONS.items():
-            menu.addAction(label, lambda a=action: self.do(a))
+        for action in ACTIONS:
+            menu.addAction(t(f"action.{action}"), lambda a=action: self.do(a))
         menu.addSeparator()
-        for stat, label in LABELS.items():
-            menu.addAction(f"{label}: {round(self.pet.stats[stat])}/100").setEnabled(False)
-        for key, label in (("words", "Chữ đã ăn"), ("treasures", "Kho báu")):
-            if self.pet.state[key]:
-                shelf = menu.addMenu(f"{label}: {len(self.pet.state[key])}")
-                for item in self.pet.state[key][-15:]:
+        for stat in STATS:
+            menu.addAction(f"{t(f'stat.{stat}')}: {round(self.pet.stats[stat])}/100").setEnabled(False)
+        treasures = [self.pet.treasure_name(item) for item in self.pet.state["treasures"]]
+        for key, items in (("menu.words", self.pet.state["words"]), ("menu.treasures", treasures)):
+            if items:
+                shelf = menu.addMenu(f"{t(key)}: {len(items)}")
+                for item in items[-15:]:
                     shelf.addAction(item).setEnabled(False)
         menu.addSeparator()
-        menu.addAction("Ẩn bé", lambda: (self.set_visible(False), self.save()))
-        menu.addAction("Thoát", self.quit_asked.emit)
+        menu.addAction(t("menu.settings"), lambda: self.settings_asked.emit(self.pet.id))
+        menu.addAction(t("menu.hide_pet"), lambda: (self.set_visible(False), self.save()))
+        menu.addAction(t("menu.quit"), self.quit_asked.emit)
         return menu

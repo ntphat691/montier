@@ -16,6 +16,7 @@ run.bat                                                      :: cài lần đầ
 .venv\Scripts\python -m montier                              :: chạy, thấy được lỗi
 .venv\Scripts\python -m pip install -r requirements-dev.txt  :: cài pytest
 .venv\Scripts\python -m pytest
+build.bat                                                    :: đóng gói ra dist\Montier.exe
 ```
 
 ## Cấu trúc
@@ -26,6 +27,10 @@ run.bat                                                      :: cài lần đầ
 | `montier/brain.py` | Luật chơi: chỉ số, phản ứng, lời thoại. Không import Qt |
 | `montier/art.py` | `look.svg` thành ảnh, có cache theo mắt, màu, độ nét |
 | `montier/window.py` | Cửa sổ của một bé: đi, kéo thả, rơi, bong bóng thoại, menu |
+| `montier/i18n.py` | Chữ trên giao diện, vi và en. Không import Qt |
+| `montier/paths.py` | Nơi đặt data; chép các bé ra ngoài khi chạy bản đóng gói. Không import Qt |
+| `montier/settings.py` | Cài đặt chung của máy (`settings.json`). Không import Qt |
+| `montier/settings_window.py` | Cửa sổ cài đặt: quản lý các bé, cỡ chung, cách chơi |
 | `montier/app.py` | Khởi động, khay hệ thống, chuyển sự kiện giữa các bé |
 | `montier/idle.py` | Thời gian người dùng rời máy (Windows) |
 
@@ -34,10 +39,14 @@ run.bat                                                      :: cài lần đầ
 - Tính cách và lời thoại sửa trong `pet.json`, không viết cứng tên bé vào code.
 - Bé này tác động bé khác qua sự kiện: `emit` ở một bé, `reacts` ở bé kia.
 - `state.json` do ứng dụng ghi. `Pet.save()` nhận bản trên đĩa nếu file vừa bị sửa từ ngoài, đừng bỏ bước này.
+- Cỡ hiển thị = cỡ chung (`settings.json`, theo máy) × cỡ riêng (`state.json`, theo bé). Đổi cỡ phải qua `PetWindow._fit()`.
+- Chỉ hỗ trợ `vi` và `en`. Chữ giao diện luôn qua `t("...")` và có đủ hai bản; lời của bé: gốc ở `pet.json`, bản Anh ở `pet.en.json` (danh sách `collects.items` phải cùng thứ tự).
+- Bản đóng gói không được kèm `state*.json`, và khi cập nhật không được ghi đè file người dùng đã sửa.
+- Menu khay hệ thống giữ thật gọn; tính năng quản lý mới đặt trong cửa sổ cài đặt.
 - Một bé lỗi data không được làm hỏng các bé khác.
 - Đọc JSON và SVG bằng `utf-8-sig` vì Notepad có thể thêm BOM.
 - Trong `QWidget`, tránh đặt thuộc tính trùng tên hàm của Qt (`grab`, `move`, `size`...).
-- `run.bat` phải giữ xuống dòng CRLF.
+- `run.bat` và `build.bat` phải giữ xuống dòng CRLF.
 
 ## Chưa kiểm tra trên Windows
 

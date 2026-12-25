@@ -1,0 +1,18 @@
+{
+  "name": "Spot",
+  "collects": {
+    "items": ["an old coin", "a pearl button", "a piece of sea glass", "a golden bottle cap", "a tiny key", "a silver candy wrapper", "a green bead", "a shiny paper clip"]
+  },
+  "actions": {
+    "feed": { "fx": { "text": "crunch" }, "say": ["Roasted chestnuts! I'm keeping the shells.", "Yum! Any more?"] },
+    "pat": { "say": ["Scratch my horns some more!", "Grr… so nice."] },
+    "play": { "say": ["Ah… choo! That was fire!", "That was nearly real fire!"] },
+    "sleep": { "say": ["Hugging my coin to sleep…"] }
+  },
+  "murmurs": {
+    "hungry": ["My tummy roars louder than I do…"],
+    "tired": ["Yawn… no fire left."],
+    "happy": ["I bet I can breathe fire today!"],
+    "idle": ["Anything shiny around here?", "Your screen is so bright."]
+  }
+}

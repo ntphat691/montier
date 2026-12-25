@@ -39,6 +39,10 @@ class Look:
                     node.set("stroke", tint)
         return ET.tostring(root)
 
+    def forget(self) -> None:
+        """Bỏ ảnh đã nhớ, dùng khi đổi kích thước."""
+        self._cache.clear()
+
     def pixmap(self, asleep: bool, tint: str | None, ratio: float) -> QPixmap:
         key = (asleep, tint, ratio)
         if key not in self._cache:

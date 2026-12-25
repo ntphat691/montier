@@ -8,7 +8,6 @@
   "collects": {
     "on": "play",
     "chance": 0.4,
-    "say": "Nhặt được",
     "items": ["một đồng xu cũ", "cúc áo xà cừ", "mảnh thuỷ tinh biển", "nắp chai vàng", "chìa khoá tí hon", "giấy gói kẹo bạc", "hạt cườm xanh", "chiếc kẹp giấy sáng loáng"]
   },
   "actions": {

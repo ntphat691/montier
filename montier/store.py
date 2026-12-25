@@ -1,6 +1,7 @@
 """Đọc và ghi data của từng bé. Mỗi bé là một thư mục độc lập, không dùng Qt ở đây.
 
 pets/<id>/pet.json    tính cách, lời thoại, chỉ số (sửa tay thoải mái)
+pets/<id>/pet.en.json lời thoại tiếng Anh, chỉ gồm phần khác với pet.json
 pets/<id>/look.svg    hình vẽ
 pets/<id>/state.json  trí nhớ của bé, ứng dụng tự ghi
 """
@@ -11,10 +12,13 @@ import os
 import time
 from pathlib import Path
 
+from .i18n import DEFAULT, LANGUAGES, language, t
+
 STATS = ("food", "joy", "energy")
 ACTIONS = ("feed", "pat", "play", "sleep")
 MAX_OFFLINE_HOURS = 12
 OFFLINE_FLOOR = 15
+MIN_SCALE, MAX_SCALE = 0.3, 2.0
 
 
 class PetError(Exception):
@@ -25,6 +29,10 @@ def clamp(value: float) -> float:
     return max(0.0, min(100.0, float(value)))
 
 
+def clamp_scale(value: float) -> float:
+    return max(MIN_SCALE, min(MAX_SCALE, float(value)))
+
+
 def read_json(path: Path) -> dict:
     # utf-8-sig: Notepad trên Windows có thể thêm BOM khi lưu.
     data = json.loads(path.read_text(encoding="utf-8-sig"))
@@ -33,11 +41,21 @@ def read_json(path: Path) -> dict:
     return data
 
 
+def overlay(base: dict, extra: dict) -> dict:
+    """Đè bản dịch lên bản gốc: object thì gộp, còn lại thì thay."""
+    result = dict(base)
+    for key, value in extra.items():
+        old = result.get(key)
+        both = isinstance(old, dict) and isinstance(value, dict)
+        result[key] = overlay(old, value) if both else value
+    return result
+
+
 class Pet:
     def __init__(self, folder: Path):
         self.folder = Path(folder)
         self.id = self.folder.name
-        self.config = self._read_config()
+        self.reload_config()
         self.state = self._default_state()
         self._stamp = None
         if self.state_path.exists():
@@ -61,7 +79,33 @@ class Pet:
         return self.state["stats"]
 
     def reload_config(self) -> None:
-        self.config = self._read_config()
+        base = self._read_config()
+        translations = self._read_translations()
+        self.base, self._translations = base, translations
+        self.apply_language()
+
+    def apply_language(self) -> None:
+        """config = pet.json + bản dịch của ngôn ngữ đang dùng. Thiếu bản dịch thì giữ lời gốc."""
+        self.config = overlay(self.base, self._translations.get(language(), {}))
+
+    def _read_translations(self) -> dict:
+        found = {}
+        for code in LANGUAGES:
+            path = self.folder / f"pet.{code}.json"
+            if code != DEFAULT and path.exists():
+                try:
+                    found[code] = read_json(path)
+                except (OSError, ValueError) as error:
+                    raise PetError(f"{self.id}/{path.name}: {error}") from error
+        return found
+
+    def treasure_name(self, item: str) -> str:
+        """Kho báu lưu theo tên gốc; hiện ra bằng ngôn ngữ đang dùng."""
+        originals = self.base.get("collects", {}).get("items", [])
+        shown = self.config.get("collects", {}).get("items", [])
+        if item in originals and originals.index(item) < len(shown):
+            return shown[originals.index(item)]
+        return item
 
     def _read_config(self) -> dict:
         try:
@@ -72,9 +116,9 @@ class Pet:
         missing += [f"actions.{a}" for a in ACTIONS if a not in config.get("actions", {})]
         missing += [f"start.{s}" for s in STATS if s not in config.get("start", {})]
         if missing:
-            raise PetError(f"{self.id}/pet.json thiếu: {', '.join(missing)}")
+            raise PetError(f"{self.id}/pet.json " + t("error.missing", what=", ".join(missing)))
         if not self.look_path.exists():
-            raise PetError(f"{self.id} thiếu look.svg")
+            raise PetError(f"{self.id} " + t("error.missing", what="look.svg"))
         return config
 
     def _default_state(self) -> dict:
@@ -83,6 +127,7 @@ class Pet:
             "sleeping": False,
             "visible": True,
             "x": None,
+            "scale": 1.0,
             "words": [],
             "treasures": [],
             "last_seen": time.time(),
@@ -103,6 +148,7 @@ class Pet:
             merged["stats"] = {s: clamp(raw.get("stats", {}).get(s, self.stats[s])) for s in STATS}
             merged["last_seen"] = float(merged["last_seen"])
             merged["x"] = None if merged["x"] is None else min(1.0, max(0.0, float(merged["x"])))
+            merged["scale"] = clamp_scale(merged["scale"])
             merged["words"] = [str(w) for w in merged["words"]]
             merged["treasures"] = [str(t) for t in merged["treasures"]]
             self.state = merged

@@ -4,6 +4,7 @@ from __future__ import annotations
 import random
 from dataclasses import dataclass, field
 
+from .i18n import t
 from .store import STATS, Pet, clamp
 
 SLEEP_ENERGY_PER_HOUR = 60
@@ -40,9 +41,9 @@ def act(pet: Pet, action: str, word: str = "") -> Reaction:
     if action == "sleep" and pet.state["sleeping"]:
         return Reaction(move="")
     if action == "feed" and pet.stats["food"] >= 99.5:
-        return Reaction("No căng rồi, không ăn nổi nữa.")
+        return Reaction(t("say.full"))
     if action == "play" and pet.stats["energy"] < 15:
-        return Reaction("Buồn ngủ quá… ru ngủ đi.")
+        return Reaction(t("say.too_tired"))
 
     pet.state["sleeping"] = action == "sleep"
     values = {}
@@ -60,13 +61,13 @@ def act(pet: Pet, action: str, word: str = "") -> Reaction:
             eaten.append(word)
             del eaten[:-MAX_WORDS]
 
-    find = pet.config.get("collects", {})
+    find = pet.base.get("collects", {})
     if find.get("on") == action and random.random() < find.get("chance", 0):
         left = [t for t in find["items"] if t not in pet.state["treasures"]]
         if left:
             item = random.choice(left)
             pet.state["treasures"].append(item)
-            result.say = f"{find.get('say', 'Nhặt được')} {item}!"
+            result.say = t("say.found", item=pet.treasure_name(item))
     return result
 
 

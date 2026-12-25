@@ -1,0 +1,17 @@
+{
+  "name": "Dreamy Ink",
+  "words": ["shimmering", "hazy", "serene", "sparkling", "tipsy", "wistful", "wobbly", "drifting"],
+  "old_word": ["I already ate “{word}”. Something new, please!", "“{word}” again? Oh, fine."],
+  "actions": {
+    "feed": { "say": ["“{word}”… delicious!", "Nom! “{word}” just melts in my mouth."] },
+    "pat": { "say": ["Hehe, that tickles!", "Wrapping a tentacle round your finger."] },
+    "play": { "say": ["Pfft! An ink cloud!", "Look how big my bubble is!"] },
+    "sleep": { "say": ["Slipping back into the bottle…"] }
+  },
+  "murmurs": {
+    "hungry": ["Hungry for words…", "Got any unusual words?"],
+    "tired": ["My eyes keep closing…"],
+    "happy": ["Feeling very pink today!"],
+    "idle": ["What are you typing?", "Blub."]
+  }
+}
