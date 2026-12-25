@@ -1,0 +1,42 @@
+{
+  "name": "Đốm",
+  "height": 122,
+  "walk_speed": 40,
+  "start": { "food": 60, "joy": 65, "energy": 85 },
+  "decay_per_hour": { "food": 8, "joy": 6, "energy": 7 },
+  "size_by": { "stat": "food", "from": 0.95, "to": 1.05 },
+  "collects": {
+    "on": "play",
+    "chance": 0.4,
+    "say": "Nhặt được",
+    "items": ["một đồng xu cũ", "cúc áo xà cừ", "mảnh thuỷ tinh biển", "nắp chai vàng", "chìa khoá tí hon", "giấy gói kẹo bạc", "hạt cườm xanh", "chiếc kẹp giấy sáng loáng"]
+  },
+  "actions": {
+    "feed": {
+      "stats": { "food": 24, "joy": 5 },
+      "move": "wiggle",
+      "fx": { "text": "rộp rộp", "color": "#FAC775" },
+      "say": ["Hạt dẻ nướng! Vỏ để dành nha.", "Ngon! Còn nữa không?"]
+    },
+    "pat": {
+      "stats": { "joy": 10 },
+      "move": "wiggle",
+      "fx": { "text": "♥", "color": "#F4C0D1", "count": 2 },
+      "say": ["Gãi sừng nữa đi!", "Grừ… thích quá."]
+    },
+    "play": {
+      "stats": { "food": -7, "joy": 20, "energy": -12 },
+      "move": "hop",
+      "fx": { "text": "✦", "color": "#FAC775", "count": 5 },
+      "say": ["Hắt… xì! Ra lửa kìa!", "Lần này suýt phun được lửa thật!"],
+      "emit": "spark"
+    },
+    "sleep": { "move": "", "say": ["Ôm đồng xu ngủ đây…"] }
+  },
+  "murmurs": {
+    "hungry": ["Bụng réo to hơn rồng gầm…"],
+    "tired": ["Ngáp… không ra lửa nổi."],
+    "happy": ["Hôm nay chắc phun được lửa!"],
+    "idle": ["Có gì lấp lánh quanh đây không?", "Màn hình bạn sáng ghê."]
+  }
+}

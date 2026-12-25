@@ -1,0 +1,14 @@
+# File riêng của Claude
+claude-outputs/
+
+# Trí nhớ của các bé: đổi liên tục nên không commit.
+# Muốn đồng bộ cả trí nhớ qua git thì xoá dòng pets/*/state.json.
+pets/*/state.json
+pets/*/state.json.tmp
+pets/*/state.broken.json
+
+.venv/
+__pycache__/
+.pytest_cache/
+.idea/
+.vscode/

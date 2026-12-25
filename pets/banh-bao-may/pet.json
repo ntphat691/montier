@@ -1,0 +1,44 @@
+{
+  "name": "Bánh Bao Mây",
+  "height": 92,
+  "walk_speed": 18,
+  "start": { "food": 45, "joy": 60, "energy": 70 },
+  "decay_per_hour": { "food": 9, "joy": 5, "energy": 6 },
+  "size_by": { "stat": "food", "from": 0.78, "to": 1.25 },
+  "ambient": { "color": "#FFFFFF", "per_second": 0.7 },
+  "actions": {
+    "feed": {
+      "stats": { "food": 25, "joy": 5 },
+      "move": "squash",
+      "fx": { "text": "măm măm", "color": "#FAC775" },
+      "say": ["Mây sữa! Phồng lên rồi nè.", "Thêm thìa nữa đi!"]
+    },
+    "pat": {
+      "stats": { "joy": 12 },
+      "move": "squash",
+      "fx": { "color": "#FFFFFF", "count": 5 },
+      "say": ["Phừ…", "Mềm chưa?"]
+    },
+    "play": {
+      "stats": { "food": -8, "joy": 20, "energy": -12 },
+      "move": "hop",
+      "fx": { "text": "yeah!", "color": "#FAC775" },
+      "say": ["Lăn một vòng… chóng mặt quá!", "Lăn nữa! Lăn nữa!"]
+    },
+    "sleep": { "move": "", "say": ["Về xửng ngủ đây…"] }
+  },
+  "reacts": {
+    "spark": {
+      "stats": { "food": 12, "joy": 4 },
+      "move": "squash",
+      "fx": { "color": "#FFFFFF", "count": 8 },
+      "say": ["Nóng nóng! Phồng rồi!", "Đốm hắt xì nữa hả?"]
+    }
+  },
+  "murmurs": {
+    "hungry": ["Xẹp lép rồi nè…", "Dỗi. Chưa ai cho ăn."],
+    "tired": ["Nguội dần… buồn ngủ…"],
+    "happy": ["Tròn vo và hạnh phúc."],
+    "idle": ["Phù…", "Nằm đây chút nha."]
+  }
+}

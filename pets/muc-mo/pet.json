@@ -1,0 +1,43 @@
+{
+  "name": "Mực Mơ",
+  "height": 150,
+  "walk_speed": 26,
+  "start": { "food": 55, "joy": 60, "energy": 80 },
+  "decay_per_hour": { "food": 7, "joy": 6, "energy": 5 },
+  "size_by": { "stat": "food", "from": 0.94, "to": 1.04 },
+  "tints": [
+    { "stat": "joy", "min": 80, "color": "#D4537E" },
+    { "stat": "joy", "min": 45, "color": "#7F77DD" },
+    { "stat": "joy", "min": 0, "color": "#378ADD" }
+  ],
+  "eats_words": true,
+  "words": ["lung linh", "bảng lảng", "tịch mịch", "lóng lánh", "chuếnh choáng", "man mác", "liêu xiêu", "bồng bềnh"],
+  "old_word": ["“{word}” ăn rồi mà, cho chữ khác đi!", "Lại “{word}” à? Thôi cũng được."],
+  "actions": {
+    "feed": {
+      "stats": { "food": 22, "joy": 5 },
+      "move": "wiggle",
+      "fx": { "text": "{word}", "color": "#CECBF6" },
+      "say": ["“{word}”… chữ này ngon!", "Măm! “{word}” tan trong miệng luôn."]
+    },
+    "pat": {
+      "stats": { "joy": 10 },
+      "move": "wiggle",
+      "fx": { "text": "♥", "color": "#F4C0D1", "count": 2 },
+      "say": ["Hihi, nhột!", "Quấn vòi vào tay nè."]
+    },
+    "play": {
+      "stats": { "food": -5, "joy": 20, "energy": -10 },
+      "move": "hop",
+      "fx": { "color": "#534AB7", "count": 7 },
+      "say": ["Phụt! Mây mực nè!", "Xem bong bóng của bé to chưa!"]
+    },
+    "sleep": { "move": "", "say": ["Tụt vào lọ ngủ đây…"] }
+  },
+  "murmurs": {
+    "hungry": ["Đói chữ quá…", "Có từ nào lạ lạ không?"],
+    "tired": ["Mắt díp lại rồi…"],
+    "happy": ["Hôm nay hồng hào ghê!"],
+    "idle": ["Bạn đang gõ chữ gì đó?", "Blub."]
+  }
+}
