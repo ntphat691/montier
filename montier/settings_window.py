@@ -25,7 +25,7 @@ COLUMNS = {  # Tên cột: độ rộng. Cột đầu tự giãn.
 
 def square_icon(window: PetWindow) -> QIcon:
     """Đặt bé vào giữa khung vuông để tên các bé thẳng hàng."""
-    image = window.look.pixmap(False, brain.tint(window.pet), 1.0)
+    image = window.look.icon(brain.tint(window.pet))
     side = max(image.width(), image.height())
     canvas = QPixmap(side, side)
     canvas.fill(Qt.GlobalColor.transparent)
@@ -221,7 +221,7 @@ class SettingsWindow(QWidget):
                 continue
             pet = window.pet
             visible = pet.state["visible"]
-            doing = t("doing.hidden" if not visible else "doing.asleep" if pet.state["sleeping"] else "doing.awake")
+            doing = t("doing.hidden" if not visible else "doing.heavy" if window.too_heavy else "doing.asleep" if pet.state["sleeping"] else "doing.awake")
             texts = [pet.name, *(str(round(pet.stats[s])) for s in STATS),
                      f"{round(pet.state['scale'] * 100)}%", doing]
             for column, text in enumerate(texts):

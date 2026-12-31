@@ -25,7 +25,8 @@ build.bat                                                    :: đóng gói ra d
 |---|---|
 | `montier/store.py` | Đọc, ghi, kiểm tra data. Không import Qt |
 | `montier/brain.py` | Luật chơi: chỉ số, phản ứng, lời thoại. Không import Qt |
-| `montier/art.py` | `look.svg` thành ảnh, có cache theo mắt, màu, độ nét |
+| `montier/art.py` | Chọn hình cho bé: `MovingLook` (có `anim.json`) hoặc `StillLook` (`look.svg`) |
+| `montier/players.py` | Hai bộ phát động tác: bộ xương và chuỗi khung hình |
 | `montier/window.py` | Cửa sổ của một bé: đi, kéo thả, rơi, bong bóng thoại, menu |
 | `montier/i18n.py` | Chữ trên giao diện, vi và en. Không import Qt |
 | `montier/paths.py` | Nơi đặt data; chép các bé ra ngoài khi chạy bản đóng gói. Không import Qt |
@@ -43,6 +44,8 @@ build.bat                                                    :: đóng gói ra d
 - Chỉ hỗ trợ `vi` và `en`. Chữ giao diện luôn qua `t("...")` và có đủ hai bản; lời của bé: gốc ở `pet.json`, bản Anh ở `pet.en.json` (danh sách `collects.items` phải cùng thứ tự).
 - Bản đóng gói không được kèm `state*.json`, và khi cập nhật không được ghi đè file người dùng đã sửa.
 - Menu khay hệ thống giữ thật gọn; tính năng quản lý mới đặt trong cửa sổ cài đặt.
+- Mỗi bé một phong cách: Đốm vector có xương, Bánh Bao Mây 3D (dựng bằng Blender), Mực Mơ pixel. Script tạo hình nằm trong `claude-outputs/nguon/`.
+- Tốc độ vẽ tự đo trong `PetWindow._check_speed()`. Trạng thái "quá nặng" không ghi vào `state.json`.
 - Một bé lỗi data không được làm hỏng các bé khác.
 - Đọc JSON và SVG bằng `utf-8-sig` vì Notepad có thể thêm BOM.
 - Trong `QWidget`, tránh đặt thuộc tính trùng tên hàm của Qt (`grab`, `move`, `size`...).

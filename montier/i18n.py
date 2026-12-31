@@ -67,6 +67,7 @@ TEXT = {
     "column.doing": ("Đang làm", "Doing"),
     "column.pet_tip": ("Bỏ dấu tích để ẩn bé", "Untick to hide a pet"),
     "doing.hidden": ("Đang ẩn", "Hidden"),
+    "doing.heavy": ("Quá nặng, tạm ẩn", "Too heavy, hidden"),
     "doing.asleep": ("Đang ngủ", "Asleep"),
     "doing.awake": ("Đang chơi", "Playing"),
     "show": ("Hiện", "Show"),

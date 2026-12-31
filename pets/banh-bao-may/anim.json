@@ -1,0 +1,51 @@
+{
+ "kind": "frames",
+ "foot": [
+  138,
+  261
+ ],
+ "body": 140,
+ "motions": {
+  "idle": {
+   "file": "idle.webp",
+   "frames": 60,
+   "fps": 20
+  },
+  "walk": {
+   "file": "walk.webp",
+   "frames": 18,
+   "fps": 24
+  },
+  "hop": {
+   "file": "hop.webp",
+   "frames": 24,
+   "fps": 24,
+   "loop": false,
+   "seconds": 1.0
+  },
+  "pat": {
+   "file": "pat.webp",
+   "frames": 32,
+   "fps": 24,
+   "loop": false,
+   "seconds": 1.333
+  },
+  "play": {
+   "file": "play.webp",
+   "frames": 34,
+   "fps": 24,
+   "loop": false,
+   "seconds": 1.417
+  },
+  "sleep": {
+   "file": "sleep.webp",
+   "frames": 48,
+   "fps": 14
+  }
+ },
+ "reach": [
+  1.02,
+  1.9,
+  1.52
+ ]
+}

@@ -78,7 +78,7 @@ class Montier(QObject):
             self.windows[pet.id] = window
         if self.windows:
             first = next(iter(self.windows.values()))
-            icon = QIcon(first.look.pixmap(False, brain.tint(first.pet), 1.0))
+            icon = QIcon(first.look.icon(brain.tint(first.pet)))
             self.tray.setIcon(icon)
             QApplication.setWindowIcon(icon)
         self.pets_changed.emit()

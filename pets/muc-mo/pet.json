@@ -1,6 +1,6 @@
 {
   "name": "Mực Mơ",
-  "height": 150,
+  "height": 176,
   "walk_speed": 26,
   "start": { "food": 55, "joy": 60, "energy": 80 },
   "decay_per_hour": { "food": 7, "joy": 6, "energy": 5 },

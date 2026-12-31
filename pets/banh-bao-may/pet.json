@@ -1,11 +1,10 @@
 {
   "name": "Bánh Bao Mây",
-  "height": 92,
+  "height": 122,
   "walk_speed": 18,
   "start": { "food": 45, "joy": 60, "energy": 70 },
   "decay_per_hour": { "food": 9, "joy": 5, "energy": 6 },
   "size_by": { "stat": "food", "from": 0.78, "to": 1.25 },
-  "ambient": { "color": "#FFFFFF", "per_second": 0.7 },
   "actions": {
     "feed": {
       "stats": { "food": 25, "joy": 5 },

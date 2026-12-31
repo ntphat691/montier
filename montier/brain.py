@@ -17,6 +17,7 @@ class Reaction:
     move: str = "wiggle"
     fx: dict = field(default_factory=dict)
     emit: str | None = None
+    motion: str = ""  # Động tác riêng, dành cho bé có anim.json.
 
 
 def _pick(lines, **values) -> str:
@@ -51,6 +52,7 @@ def act(pet: Pet, action: str, word: str = "") -> Reaction:
         word = " ".join(word.split())[:40] or random.choice(pet.config["words"])
         values["word"] = word
     result = _apply(pet, pet.config["actions"][action], **values)
+    result.motion = action
 
     if values:
         eaten = pet.state["words"]
@@ -77,7 +79,9 @@ def react(pet: Pet, event: str) -> Reaction | None:
     if effect is None:
         return None
     pet.state["sleeping"] = False
-    return _apply(pet, effect)
+    result = _apply(pet, effect)
+    result.motion = "hop"
+    return result
 
 
 def tick(pet: Pet, seconds: float) -> bool:

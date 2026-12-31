@@ -1,6 +1,6 @@
 {
   "name": "Đốm",
-  "height": 122,
+  "height": 170,
   "walk_speed": 40,
   "start": { "food": 60, "joy": 65, "energy": 85 },
   "decay_per_hour": { "food": 8, "joy": 6, "energy": 7 },

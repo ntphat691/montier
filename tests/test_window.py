@@ -45,7 +45,10 @@ def test_sneeze_reaches_the_bun_on_screen(world):
     bun = world.windows["banh-bao-may"]
     before = bun.pet.stats["food"]
     world.windows["dom"].do("play")
+    assert world.windows["dom"].look.player.motion == "play"
+    QTest.qWait(1200)
     assert bun.pet.stats["food"] > before
+    assert bun.look.player.motion == "hop"
     assert bun.bubble
 
 
@@ -154,3 +157,64 @@ def test_smallest_size_is_still_clickable(world):
     world.set_scale(0.3)
     dragon.set_scale(0.3)
     assert dragon.factor == 0.3
+
+
+def test_every_pet_has_all_motions_and_they_draw(world):
+    for window in world.windows.values():
+        assert window.look.moving, window.pet.id
+        for name in ("idle", "walk", "hop", "pat", "play", "sleep"):
+            assert window.look.has(name), (window.pet.id, name)
+            window.look.play(name)
+            window.look.advance(0.1)
+            assert not window.grab().isNull()
+
+
+def test_sleeping_pet_uses_its_sleep_motion(world):
+    bun = world.windows["banh-bao-may"]
+    bun.do("sleep")
+    QTest.qWait(100)
+    assert bun.look.player.motion == "sleep"
+    bun.do("pat")
+    assert bun.look.player.motion == "pat"
+
+
+def test_too_heavy_pet_rests_only_on_this_machine(world):
+    dragon = world.windows["dom"]
+    dragon.paint_cost, dragon.painted = 60 * 0.03, 60
+    dragon._check_speed()
+    assert dragon.slow and dragon.isVisible()
+    dragon.paint_cost, dragon.painted = 60 * 0.2, 60
+    dragon._check_speed()
+    assert dragon.too_heavy and not dragon.isVisible()
+    assert dragon.pet.state["visible"]
+    dragon.set_visible(True)
+    assert dragon.isVisible() and not dragon.too_heavy
+
+
+def test_without_numpy_the_still_picture_is_used(world, monkeypatch):
+    import sys
+
+    import montier
+    from montier.art import load_look
+
+    monkeypatch.delattr(montier, "players", raising=False)
+    monkeypatch.setitem(sys.modules, "montier.players", None)
+    look = load_look(world.root / "dom", 120)
+    assert not look.moving and look.height == 120
+
+
+def test_pixel_squid_changes_colour_with_its_mood(world):
+    player = world.windows["muc-mo"].look.player
+    normal = player._sheet("idle", "#7F77DD").copy()
+    pink = player._sheet("idle", "#D4537E")
+    assert normal != pink and normal.size() == pink.size()
+
+
+def test_small_size_change_does_not_redraw_the_parts(world, monkeypatch):
+    dragon = world.windows["dom"]
+    dragon.grab()
+    drawn = []
+    monkeypatch.setattr(dragon.look.player, "_render_parts", lambda density: drawn.append(density))
+    dragon.drawn_size *= 1.05
+    dragon.grab()
+    assert not drawn

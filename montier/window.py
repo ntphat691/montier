@@ -10,7 +10,7 @@ from PyQt6.QtGui import QColor, QCursor, QFont, QGuiApplication, QPainter
 from PyQt6.QtWidgets import QApplication, QInputDialog, QMenu, QWidget
 
 from . import brain
-from .art import Look
+from .art import load_look
 from .i18n import t
 from .store import ACTIONS, MIN_SCALE, STATS, Pet, clamp_scale
 
@@ -18,6 +18,8 @@ MIN_WIDTH = 260  # Đủ chỗ cho bong bóng thoại.
 HEADROOM = 130   # Chỗ phía trên đầu bé cho bong bóng và hiệu ứng.
 FOOT_GAP = 6
 MAX_FACTOR = 4.0
+SLOW, TOO_SLOW = 0.012, 0.045  # Giây để vẽ một khung hình.
+MEASURE_FRAMES = 60
 AWAY_SECONDS = 300
 
 
@@ -39,7 +41,10 @@ class PetWindow(QWidget):
         self.setWindowTitle(pet.name)
         self.pet = pet
         self.world_scale = world_scale
-        self.look = Look(pet.look_path, pet.config["height"])
+        self.look = load_look(pet.folder, pet.config["height"])
+        self.too_heavy = False
+        self.slow = False
+        self.paint_cost, self.painted = 0.0, 0
         self.mode = "idle"
         self.until = 0.0
         self.direction = random.choice((-1, 1))
@@ -60,6 +65,7 @@ class PetWindow(QWidget):
         self._fit()
 
         self.timer = QTimer(self)
+        self.timer.setTimerType(Qt.TimerType.PreciseTimer)
         self.timer.timeout.connect(self._frame)
         if pet.state["visible"]:
             self.set_visible(True)
@@ -84,9 +90,8 @@ class PetWindow(QWidget):
         factor = self._wanted_factor()
         rule = self.pet.config.get("size_by", {})
         biggest = factor * max(1.0, rule.get("from", 1), rule.get("to", 1))
-        # Dư 20% cho lúc bé lắc lư, nhún nhảy.
-        self.box_w = max(MIN_WIDTH, math.ceil(self.look.width * biggest * 1.2 + 40))
-        self.box_h = math.ceil(self.look.height * biggest * 1.1 + HEADROOM)
+        self.box_w = max(MIN_WIDTH, math.ceil(self.look.half_width * 2 * biggest + 40))
+        self.box_h = math.ceil(max(self.look.height * biggest * 1.1 + HEADROOM, self.look.top * biggest + 20))
         self.foot = self.box_h - FOOT_GAP
         if factor != self.factor:
             self.factor = factor
@@ -127,6 +132,8 @@ class PetWindow(QWidget):
     def set_visible(self, visible: bool) -> None:
         self.pet.state["visible"] = visible
         self.setVisible(visible)
+        self.too_heavy = False  # Hiện lại nghĩa là muốn thử thêm lần nữa.
+        self.paint_cost, self.painted = 0.0, 0
         if visible:
             self.last = time.monotonic()
             self.timer.start(33)
@@ -151,14 +158,26 @@ class PetWindow(QWidget):
     def show_reaction(self, reaction: brain.Reaction) -> None:
         if reaction.say:
             self.say(reaction.say)
-        if reaction.move:
+        if self.look.moving:
+            motions = (reaction.motion, "pat" if reaction.motion == "feed" else "")
+            for name in filter(None, motions):
+                if name != "sleep" and self.look.has(name):
+                    self.look.play(name)
+                    break
+        elif reaction.move:
             self.move_name, self.move_start = reaction.move, time.monotonic()
         self._spawn(reaction.fx)
         if self.mode == "walk":
             self.mode = "idle"
         self.until = time.monotonic() + 3
         if reaction.emit:
-            self.emitted.emit(self.pet.id, reaction.emit)
+            delay = self.look.event_delay(reaction.motion) if self.look.moving else 0
+            event = reaction.emit
+            timer = QTimer(self)  # Thuộc về cửa sổ nên bé bị đóng thì hẹn giờ cũng mất theo.
+            timer.setSingleShot(True)
+            timer.timeout.connect(lambda: self.emitted.emit(self.pet.id, event))
+            timer.timeout.connect(timer.deleteLater)
+            timer.start(round(delay * 1000))
 
     def say(self, text: str) -> None:
         self.bubble = text
@@ -175,7 +194,7 @@ class PetWindow(QWidget):
         old = self.pet.base, self.pet._translations
         self.pet.reload_config()
         try:
-            self.look = Look(self.pet.look_path, self.pet.config["height"])
+            self.look = load_look(self.pet.folder, self.pet.config["height"])
         except Exception:
             self.pet.base, self.pet._translations = old
             self.pet.apply_language()
@@ -234,9 +253,39 @@ class PetWindow(QWidget):
             self._spawn({"text": "z", "color": "#FFFFFF"})
         self.particles = [p for p in self.particles if now - p["born"] < p["life"]]
 
-        calm = self.mode == "idle" and not self.move_name and not self.particles
-        self.timer.setInterval(66 if calm else 33)
+        if self.look.moving:
+            self._choose_motion(step)
+            interval = self.look.interval
+        else:
+            calm = self.mode == "idle" and not self.move_name and not self.particles
+            interval = 66 if calm else 33
+        self._check_speed()
+        interval = max(interval, 33) if self.slow else interval
+        if self.timer.interval() != interval:
+            self.timer.setInterval(interval)
         self.update()
+
+    def _choose_motion(self, step: float) -> None:
+        self.look.advance(step)
+        if self.pet.state["sleeping"]:
+            self.look.play("sleep")
+        elif not self.look.busy:
+            self.look.play("walk" if self.mode == "walk" else "idle")
+
+    def _check_speed(self) -> None:
+        """Máy yếu thì giảm còn 30 khung/giây; vẫn quá nặng thì cho bé nghỉ, không làm chậm máy.
+
+        Chỉ tạm ẩn trên máy này, không ghi vào state.json vì bé có thể được chép sang máy mạnh hơn.
+        """
+        if self.painted < MEASURE_FRAMES:
+            return
+        average = self.paint_cost / self.painted
+        self.paint_cost, self.painted = 0.0, 0
+        self.slow = average > SLOW
+        if average > TOO_SLOW:
+            self.too_heavy = True
+            self.timer.stop()
+            self.hide()
 
     def _wander(self, now: float, step: float, area) -> None:
         if self.pet.state["sleeping"]:
@@ -255,6 +304,8 @@ class PetWindow(QWidget):
             self.direction = random.choice((-1, 1))
         else:
             self.mode, self.until = "idle", now + random.uniform(4, 12)
+            if self.look.moving and self.pet.stats["joy"] > 60 and random.random() < 0.25:
+                self.look.play("hop")
             if random.random() < 0.15:
                 self.say(brain.murmur(self.pet))
 
@@ -272,8 +323,10 @@ class PetWindow(QWidget):
     def _pose(self, now: float) -> tuple[float, float, float, float]:
         """(nhấc lên, xoay, co ngang, co dọc)"""
         breath = math.sin(now * (1.3 if self.pet.state["sleeping"] else 2.1)) * 0.015
+        if self.look.moving:  # Động tác đã có nhịp thở và bước đi riêng.
+            breath = 0.0
         lift, turn, sx, sy = 0.0, 0.0, 1 + breath, 1 - breath
-        if self.mode == "walk":
+        if self.mode == "walk" and not self.look.moving:
             lift = abs(math.sin(now * 7)) * 5
             turn = math.sin(now * 7) * 3
         elif self.mode == "drag":
@@ -292,22 +345,24 @@ class PetWindow(QWidget):
         return lift, turn, sx, sy
 
     def paintEvent(self, _event) -> None:
-        now = time.monotonic()
+        now = started = time.monotonic()
         painter = QPainter(self)
         painter.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
         lift, turn, sx, sy = self._pose(now)
         painter.save()
         painter.translate(self.box_w / 2, self.foot - lift)
         painter.rotate(turn)
-        painter.scale(sx * self.drawn_size * self.direction, sy * self.drawn_size)
-        image = self.look.pixmap(self.pet.state["sleeping"], brain.tint(self.pet), self.devicePixelRatioF() * self.factor)
-        target = QRectF(-self.look.width / 2, -self.look.height, self.look.width, self.look.height)
-        painter.drawPixmap(target, image, QRectF(image.rect()))
+        painter.scale(sx, sy)
+        self.look.paint(painter, self.drawn_size, self.factor, self.direction < 0, self.devicePixelRatioF(),
+                        self.pet.state["sleeping"], brain.tint(self.pet))
         painter.restore()
         top = self.foot - lift - self.look.height * self.drawn_size
         self._paint_particles(painter, now, top)
         if self.bubble and now < self.bubble_until:
             self._paint_bubble(painter, top)
+        painter.end()
+        self.paint_cost += time.monotonic() - started
+        self.painted += 1
 
     def _paint_particles(self, painter: QPainter, now: float, top: float) -> None:
         font = QFont(self.font())

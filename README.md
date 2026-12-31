@@ -39,7 +39,9 @@ Mỗi bé là một thư mục độc lập trong `pets/`:
 |---|---|---|
 | `pet.json` | Tính cách, lời thoại, chỉ số | Có |
 | `pet.en.json` | Bản tiếng Anh: chỉ ghi phần chữ khác với `pet.json`, cùng cấu trúc | Có |
-| `look.svg` | Hình vẽ | Có |
+| `look.svg` | Hình đứng yên, dùng khi bé chưa có động tác hoặc máy thiếu thư viện | Có |
+| `anim.json` | Khai báo động tác: `rig` (bộ xương) hoặc `frames` (chuỗi khung hình) | Có |
+| `rig.svg`, `*.png`, `*.webp` | Hình dùng cho động tác | Có |
 | `state.json` | Trí nhớ: độ no, tâm trạng, cỡ riêng, chữ đã ăn, kho báu | Không |
 
 - Sửa một bé: sửa file rồi bấm "Nạp lại data" trong cửa sổ cài đặt.
@@ -59,6 +61,16 @@ Mỗi bé là một thư mục độc lập trong `pets/`:
 | `emit`, `reacts` | Bé này phát sự kiện, bé khác phản ứng |
 | `eats_words`, `collects` | Ăn chữ, nhặt đồ |
 | `murmurs` | Câu bé tự nói |
+
+### Động tác (`anim.json`)
+
+Sáu động tác: `idle`, `walk`, `hop`, `pat`, `play`, `sleep`. Thiếu động tác nào thì dùng `idle`. Chiều cao lấy từ `height` trong `pet.json`.
+
+- **`"kind": "frames"`**: mỗi động tác là một dải ảnh ngang, các khung rộng bằng nhau. Cần `file`, `frames` (số khung), `fps`; động tác chạy một lần thì thêm `"loop": false` và `seconds`. `foot` là điểm chân chạm đất, `body` là chiều cao thân, tính bằng pixel của ảnh.
+- **`"kind": "rig"`**: `parts` là các bộ phận theo thứ tự vẽ, có `pivot` (khớp), `parent` (gắn vào đâu), `bend` (uốn mềm). Hình lấy từ nhóm cùng `id` trong `rig.svg`, hoặc từ `parts/<id>.png`.
+- `reach`: khoảng rộng nhất, cao nhất và bề ngang lúc đứng, so với chiều cao thân; dùng để đặt cửa sổ đủ rộng.
+
+Máy yếu: bé tự giảm còn 30 khung/giây; vẫn quá nặng thì tạm ẩn trên máy đó, bật lại trong cửa sổ cài đặt.
 
 Trong `look.svg`, nhóm mắt có `id="eyes-open"` và `id="eyes-shut"`; phần đổi màu có `class="tint-fill"` hoặc `class="tint-stroke"`.
 

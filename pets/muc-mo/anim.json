@@ -1,0 +1,60 @@
+{
+ "kind": "frames",
+ "pixel": true,
+ "foot": [
+  52,
+  99
+ ],
+ "body": 66,
+ "motions": {
+  "idle": {
+   "file": "idle.png",
+   "frames": 24,
+   "fps": 12
+  },
+  "walk": {
+   "file": "walk.png",
+   "frames": 12,
+   "fps": 16
+  },
+  "hop": {
+   "file": "hop.png",
+   "frames": 16,
+   "fps": 18,
+   "loop": false,
+   "seconds": 0.889
+  },
+  "pat": {
+   "file": "pat.png",
+   "frames": 20,
+   "fps": 14,
+   "loop": false,
+   "seconds": 1.429
+  },
+  "play": {
+   "file": "play.png",
+   "frames": 28,
+   "fps": 14,
+   "loop": false,
+   "seconds": 2.0
+  },
+  "sleep": {
+   "file": "sleep.png",
+   "frames": 20,
+   "fps": 6
+  }
+ },
+ "tint_palette": [
+  "#3B2A7A",
+  "#5B47B0",
+  "#7F6BE0",
+  "#A597F5",
+  "#D2CBFF"
+ ],
+ "tint_default": "#7F77DD",
+ "reach": [
+  0.57,
+  1.36,
+  0.93
+ ]
+}
